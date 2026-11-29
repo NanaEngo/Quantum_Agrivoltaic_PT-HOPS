@@ -23,8 +23,8 @@ The resulting effective bundles for one site, at \lambda_D = 35 cm^{-1}, \gamma_
 | Bundle | Effective coupling g_eff (cm^{-2}) | Effective frequency \omega_eff (cm^{-1}) | Members (mode \omega, coupling g) |
 |--------|-------------------------------|----------------------------------------|-----------------------------------|
 | 0 | 14460.02 | 51.16 | DL main (50.0, 14298.25−1750i); 180 (9.0); 220 (9.9); 280 (8.4); 350 (8.75); 520 (10.4); 575 (8.625) |
-| 1 | 1153.29 | 1283.21 | DL Matsubara ν₁ (1288.27, 1115.77); 720 (7.2); 1050 (8.4); 1185 (5.925); 1220 (6.1); 1350 (5.4); 1500 (4.5) |
-| 2 | 557.25 | 2576.53 | DL Matsubara ν₂ (2576.53, 557.25) |
+| 1 | 1153.29 | 1283.21 | DL Matsubara \nu_1 (1288.27, 1115.77); 720 (7.2); 1050 (8.4); 1185 (5.925); 1220 (6.1); 1350 (5.4); 1500 (4.5) |
+| 2 | 557.25 | 2576.53 | DL Matsubara \nu_2 (2576.53, 557.25) |
 
 The full numerical data (15 raw exponentials, memberships, and the six-bundle reference set) are provided in `SBD_bundle_definition_site1.yaml`. The dominant bundle 0 is essentially the DL main pole (|g| ≈ 14402) carrying the six low-frequency modes; bundles 1 and 2 are the two Matsubara terms plus the high-frequency modes. The effective couplings are *sums of magnitudes*; the wavenumber convention for the Matsubara frequencies is MesoHOPS's $\omega_k = 2\pi k k_B T/\hbar c$ (i.e. \nu_1 = 1288 cm^{-1}).
 
@@ -62,7 +62,7 @@ Yes. The complete SBD implementation lives in two files (a `stochastic_bundling.
 - `stochastic_bundling.py` — the coupling-weighted K-means bundling module
 - `mesohops_adapters.py` — the `SBD_HopsTrajectory` wrapper embedding the bundling
 - `parameters.yaml` — production parameters (`sbd_bundles_per_site: 3`)
-- `SI_JPCL_26-06-20_CORRECTED.tex` — corrected Section S1.4 (fidelity claim removed)
+- `SI_JPCL_26-06-20_CORRECTED.tex` — corrected Section S1.4 (fidelity claim removed) and the initial-state/750 nm sentence with the exciton weight table (Section S1.5)
 
 ---
 
@@ -71,6 +71,36 @@ Yes. The complete SBD implementation lives in two files (a `stochastic_bundling.
 You found that when each bundle is represented by one conventional MesoHOPS exponential, **no** three-bundle assignment of the 15 bath contributions reproduces the target correlation function within the reported 1% criterion, with the best relative L_2 error ≈ 69%.
 
 This is consistent with our implementation, and it means that a sentence in Section S1.4 of the SI is **incorrect**. The SI states that the bundling preserves the first two moments of the spectral density within 0.5% and the maximum relative error in C(t) below 1% for t < 1000 fs. That claim was **not verified** for the production K-means/single-pair reduction and, as your calculation shows, cannot be achieved by a single-exponential-per-bundle representation of this bath. The 69% L_2 you obtain is the correct order of magnitude for this reduction, and your difficulty reproducing this is expected rather than a misunderstanding on your part. Note also that our bundling is non-contiguous (coupling-weighted K-means in the complex-frequency plane), so an exhaustive scan of *contiguous* partitions would not encounter our assignment even before the fidelity issue. The SI Section S1.4 is corrected in the accompanying `SI_JPCL_26-06-20_CORRECTED.tex`, which replaces the fidelity claim with a description of the construction and the hierarchy-size reduction it buys at L=8.
+
+## 7. Initial-state preparation and the role of the 750 nm band
+
+Thank you for this follow-up. Your question gets at a real subtlety of the implementation, and the answer requires distinguishing what the initial state *is* from how the "vibronic" character is generated.
+
+**The initial state is purely electronic.** The system Hilbert space is exactly the seven-site electronic space throughout. The initial state is constructed by spectral projection of the effective driving field onto the electronic exciton manifold (Methods, Eq. 3):
+
+$$|\Psi(0)\rangle = \sum_k \sqrt{w_k}\,|k\rangle, \qquad w_k \propto |E_\mathrm{eff}(\varepsilon_k)|^2 = |T(\varepsilon_k)\,E_\mathrm{in}(\varepsilon_k)|^2,$$
+
+where $\varepsilon_k$ and $|k\rangle$ are the electronic exciton eigenvalues and eigenvectors of $\hat H_S$, $E_\mathrm{in}(\omega)$ is the Gaussian pulse envelope (50 fs FWHM, centered at 12500 cm^{-1}), and $T(\omega)$ is the dual-band filter. There is no $|\text{electron}\rangle \otimes |\text{vibration}\rangle$ product state anywhere in the propagation.
+
+**The 750 nm band therefore does not directly excite any electronic state, and this is exactly the point you have identified.** With the Adolphs–Renger site energies used in the production runs (12210–12630 cm^{-1}, exciton eigenvalues 12178.5–12669.3 cm^{-1}), all seven exciton levels lie *below* 13333 cm^{-1} (750 nm). Evaluating the filter at the exciton energies, the 750 nm Gaussian (σ ≈ 42 cm^{-1}) contributes weight < 10⁻⁸ at every level; it is, to numerical precision, inert. The actual electronic preparation is set by the 820 nm band (12195 cm^{-1}), which produces the normalized weights:
+
+| Exciton | ε_k (cm^{-1}) | Weight w_k |
+|---------|-----------|-----------|
+| 1 | 12178.5 | 0.753 |
+| 2 | 12290.9 | 0.247 |
+| 3 | 12366.0 | 2×10⁻⁵ |
+| 4–7 | ≥ 12443.3 | ≲ 10^{-1}⁵ |
+
+So the "filtered" initial state is, concretely, $|\Psi(0)\rangle \approx 0.87\,|e_1\rangle + 0.50\,|e_2\rangle$ — the two lowest exciton states, aligned with the 820 nm band.
+
+**Where, then, does the "vibronic" content live?** It is not in the initial state; it enters through the bath and the dynamics:
+
+1. **Franck–Condon (vertical) bath initial condition.** The hierarchy is initialized with all auxiliary amplitudes zero, i.e. $\rho(0) = \rho_S(0)\otimes\rho_B^\mathrm{th}$, the bath in its thermal equilibrium state. This is the sudden/vertical excitation limit: the nuclear wavepacket placed on the excited-state surface is a *coherent superposition* of vibrational levels of the displaced oscillator — not a single vibrational quantum. A "750 nm = electronic + ~830 cm^{-1} quantum" picture would require a vibration in a definite Fock state, which this initial condition deliberately does not impose.
+2. **Resonance-selected dynamics.** The vibronic dressing described in SI Section S7 is a property that *develops* once the electronic superposition couples to the underdamped modes through the correlation functions, governed by the resonance condition $\Delta E_{nm} \approx \omega_\mathrm{vib}$ (Eq. 5; e.g. $\Delta E \approx 150$ cm^{-1} for the 1→3 pathway vs. the 180 cm^{-1} mode). It is an interpretive analysis of the propagated dynamics, not a separately propagated enlarged Hilbert space, consistent with our answers to points 3 and 4.
+
+**Correction to the manuscript.** Your observation shows that one sentence in the Results overstates what the projection does: "the 750 nm band populates the upper excitonic eigenstates of the FMO complex (with contributions from BChl 1, 5, 6), which subsequently relax onto the BChl 3–4 dimer." Because 13333 cm^{-1} lies ≈ 660 cm^{-1} above the highest exciton, the 750 nm band carries no electronic population in the simulation; the 820 nm band prepares the two lowest exciton states (weights 0.75/0.25 above). The intended physical role of the 750 nm band is the high-energy *vibronic satellite* of the pump — an electronic-plus-vibration transition — which, within the electronic-subspace implementation, contributes through the Franck–Condon bath initial condition and resonance-selected dynamics rather than as an explicit initial population. We are correcting this sentence (and adding the weight table above) to the SI, alongside the Section S1.4 correction already shared. The dual-band label and the vibronic-resonance narrative in the abstract/Introduction (which concern intra-manifold gaps, not the 750 nm photon energy itself) are unaffected.
+
+---
 
 We are grateful for the care of your reconstruction, which helped improve the published record. Please write again with any further questions.
 
